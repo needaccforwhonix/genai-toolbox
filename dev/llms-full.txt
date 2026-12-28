@@ -3,7 +3,7 @@
 
 **DOCUMENTATION VERSION:** dev
 **BASE URL:** https://mcp-toolbox.dev/dev/
-**GENERATED ON:** 2026-12-09T19:36:52Z
+**GENERATED ON:** 2026-12-28T05:48:32Z
 
 ---
 ### System Directives for AI Models
@@ -219,7 +219,7 @@ To install Toolbox as a binary on Linux (AMD64):
 
 ```sh
 # see releases page for other versions
-export VERSION=1.19.0
+export VERSION=1.21.0
 curl -L -o toolbox https://storage.googleapis.com/mcp-toolbox-for-databases/v$VERSION/linux/amd64/toolbox
 chmod +x toolbox
 ```
@@ -230,7 +230,7 @@ To install Toolbox as a binary on macOS (Apple Silicon):
 
 ```sh
 # see releases page for other versions
-export VERSION=1.19.0
+export VERSION=1.21.0
 curl -L -o toolbox https://storage.googleapis.com/mcp-toolbox-for-databases/v$VERSION/darwin/arm64/toolbox
 chmod +x toolbox
 ```
@@ -241,7 +241,7 @@ To install Toolbox as a binary on macOS (Intel):
 
 ```sh
 # see releases page for other versions
-export VERSION=1.19.0
+export VERSION=1.21.0
 curl -L -o toolbox https://storage.googleapis.com/mcp-toolbox-for-databases/v$VERSION/darwin/amd64/toolbox
 chmod +x toolbox
 ```
@@ -252,7 +252,7 @@ To install Toolbox as a binary on Windows (Command Prompt):
 
 ```cmd
 :: see releases page for other versions
-set VERSION=1.19.0
+set VERSION=1.21.0
 curl -o toolbox.exe "https://storage.googleapis.com/mcp-toolbox-for-databases/v%VERSION%/windows/amd64/toolbox.exe"
 ```
 
@@ -262,7 +262,7 @@ To install Toolbox as a binary on Windows (PowerShell):
 
 ```powershell
 # see releases page for other versions
-$VERSION = "1.19.0"
+$VERSION = "1.21.0"
 curl.exe -o toolbox.exe "https://storage.googleapis.com/mcp-toolbox-for-databases/v$VERSION/windows/amd64/toolbox.exe"
 ```
 
@@ -272,7 +272,7 @@ To install Toolbox as a binary on Windows ARM64 (Command Prompt):
 
 ```cmd
 :: see releases page for other versions
-set VERSION=1.19.0
+set VERSION=1.21.0
 curl -o toolbox.exe "https://storage.googleapis.com/mcp-toolbox-for-databases/v%VERSION%/windows/arm64/toolbox.exe"
 ```
 
@@ -282,7 +282,7 @@ To install Toolbox as a binary on Windows ARM64 (PowerShell):
 
 ```powershell
 # see releases page for other versions
-$VERSION = "1.19.0"
+$VERSION = "1.21.0"
 curl.exe -o toolbox.exe "https://storage.googleapis.com/mcp-toolbox-for-databases/v$VERSION/windows/arm64/toolbox.exe"
 ```
 
@@ -294,7 +294,7 @@ You can also install Toolbox as a container:
 
 ```sh
 # see releases page for other versions
-export VERSION=1.19.0
+export VERSION=1.21.0
 docker pull us-central1-docker.pkg.dev/database-toolbox/toolbox/toolbox:$VERSION
 ```
 
@@ -313,7 +313,7 @@ To install from source, ensure you have the latest version of
 [Go installed](https://go.dev/doc/install), and then run the following command:
 
 ```sh
-go install github.com/googleapis/mcp-toolbox@v1.19.0
+go install github.com/googleapis/mcp-toolbox@v1.21.0
 ```
 
 {{% /tab %}}
@@ -1107,7 +1107,7 @@ In this section, we will download Toolbox, configure our tools in a
     <!-- {x-release-please-start-version} -->
     ```bash
     export OS="linux/amd64" # one of linux/amd64, darwin/arm64, darwin/amd64, windows/amd64, or windows/arm64
-    curl -O https://storage.googleapis.com/mcp-toolbox-for-databases/v1.19.0/$OS/toolbox
+    curl -O https://storage.googleapis.com/mcp-toolbox-for-databases/v1.21.0/$OS/toolbox
     ```
     <!-- {x-release-please-end} -->
 
@@ -1752,6 +1752,48 @@ to make a variable optional and allow an empty value.
 port: ${DB_PORT:3306}
 role: ${DB_ROLE:}
 ```
+
+### Using Google Cloud Secret Manager
+
+You can reference global or regional secrets (for example, a source password or an authService clientId) directly in any configuration field of `tools.yaml` instead of storing plaintext credentials or exporting environment variables. For global secrets, use `__REF__("//secretmanager.googleapis.com/projects/<project>/secrets/<secret>/versions/<version>")`. For regional secrets, use `__REF__("//secretmanager.googleapis.com/projects/<project>/locations/<location>/secrets/<secret>/versions/<version>")`.
+
+```yaml
+kind: source
+name: pg-default
+type: postgres
+host: 127.0.0.1
+port: 5432
+database: flights
+user: app_user
+password: __REF__("//secretmanager.googleapis.com/projects/project1/secrets/pass/versions/latest")
+---
+kind: source
+name: pg-pinned
+type: postgres
+host: 127.0.0.2
+port: 5432
+database: flights
+user: app_user
+password: __REF__("//secretmanager.googleapis.com/projects/project1/secrets/pass/versions/3")
+---
+kind: source
+name: pg-regional
+type: postgres
+host: 127.0.0.3
+port: 5432
+database: flights
+user: app_user
+password: __REF__("//secretmanager.googleapis.com/projects/project1/locations/us-central1/secrets/pass/versions/latest")
+```
+
+At startup, Toolbox evaluates ${ENV_NAME} placeholders first and then fetches each unique __REF__(...) secret payload using Application Default Credentials (ADC). For regional secret references, Toolbox routes requests directly to the regional endpoint (secretmanager.<location>.rep.googleapis.com). Toolbox compares the CRC32C checksum of each secret payload and substitutes the value in memory. Make sure that the runtime identity has the roles/secretmanager.secretAccessor IAM role on each referenced secret.
+
+A __REF__(...) reference resolves to a string. Secret values are inserted as-is. You do not have to escape characters such as ", #, \, or newlines in the secret.
+
+Toolbox fetches secrets only when it loads tools.yaml (at startup, and when a changed file is reloaded). Toolbox does not poll Secret Manager. When a secret is rotated, running instances continue to use the old value until they restart. In production, use a pinned version number (for example, versions/3) instead of latest. Then all instances use the same value, and a rotation is an intentional config change.
+
+Warning: Use __REF__(...) only in credential fields of source and authService configs. Do not use it in kind, type, description, default, prompt, or resource fields. Toolbox does not block these fields, and it sends their values to MCP clients and LLMs. A secret in one of these fields is exposed.
+
 
 ### Sources
 
@@ -4657,6 +4699,8 @@ cacheScope: private
 
 A single **default (nameless) group** always exists and contains **all** configured primitives (every tool, prompt, resource, and resource template). Connecting to the default MCP endpoint (`/mcp`) returns everything.
 
+If [`--allowlist-file`](../../../reference/cli.md#filtering-tools-with-an-allowlist) is provided, only the allowlisted tools are loaded. Otherwise, all tools are loaded.
+
 You may declare a `kind: group` document with no `name` to set a `description` for the default group. Because the default group always contains everything, it **cannot** declare `tools`, `prompts`, `resources`, `resourceTemplates`, or any other primitive list:
 
 ```yaml
@@ -4737,6 +4781,9 @@ to inherit its value from another parameter in the same tool.
    exists.
 1. Auto-Filled: When the tool is executed, the Toolbox automatically copies the
    value from the referenced parameter before processing embeddings.
+1. Fallback: If the referenced parameter has no value, the parameter uses its
+   own `default`. Without a `default`, the tool call fails unless the parameter
+   sets `required: false`.
 
 ## Example
 
@@ -4962,6 +5009,12 @@ arguments:
 
 An argument can be any [Parameter](../tools/_index.md#specifying-parameters)
 type. If the `type` field is not specified, it will default to `string`.
+
+MCP clients pass argument values as strings. For a non-string parameter, use its
+JSON representation, such as `3`, `false`, `[1, 2]`, or `{"count": 3}`. String
+arguments are used as written. Omit an optional argument to use its configured
+default. For example, passing an empty string or the string `null` to an integer
+argument is invalid; neither uses the default.
 
 ## Usage with Gemini CLI
 
@@ -6031,6 +6084,10 @@ You can also generate skills from prebuilt configurations. When exactly one `--p
 toolbox --prebuilt alloydb-postgres-admin skills-generate \
   --description "skill for performing administrative operations on alloydb"
 ```
+
+### Environment Variables in Generated Scripts
+
+When generated scripts load environment variables from Claude Code plugin options (`CLAUDE_PLUGIN_OPTION_*`) or a Gemini CLI `.env` file, variables already set in the host shell environment are preserved and are not overwritten. Sensitive runtime, loader, shell, proxy, and credential variables (such as `PATH`, `COMSPEC`, `NODE_OPTIONS`, `LD_PRELOAD`, `HTTPS_PROXY`, and `GOOGLE_APPLICATION_CREDENTIALS`) are ignored.
 
 ## Installing the Generated Skill in Gemini CLI
 
@@ -13226,23 +13283,23 @@ After you install Looker in the MCP Store, resources and tools from the server a
 
 {{< tabpane persist=header >}}
 {{< tab header="linux/amd64" lang="bash" >}}
-curl -O https://storage.googleapis.com/mcp-toolbox-for-databases/v1.19.0/linux/amd64/toolbox
+curl -O https://storage.googleapis.com/mcp-toolbox-for-databases/v1.21.0/linux/amd64/toolbox
 {{< /tab >}}
 
 {{< tab header="darwin/arm64" lang="bash" >}}
-curl -O https://storage.googleapis.com/mcp-toolbox-for-databases/v1.19.0/darwin/arm64/toolbox
+curl -O https://storage.googleapis.com/mcp-toolbox-for-databases/v1.21.0/darwin/arm64/toolbox
 {{< /tab >}}
 
 {{< tab header="darwin/amd64" lang="bash" >}}
-curl -O https://storage.googleapis.com/mcp-toolbox-for-databases/v1.19.0/darwin/amd64/toolbox
+curl -O https://storage.googleapis.com/mcp-toolbox-for-databases/v1.21.0/darwin/amd64/toolbox
 {{< /tab >}}
 
 {{< tab header="windows/amd64" lang="bash" >}}
-curl -O https://storage.googleapis.com/mcp-toolbox-for-databases/v1.19.0/windows/amd64/toolbox.exe
+curl -O https://storage.googleapis.com/mcp-toolbox-for-databases/v1.21.0/windows/amd64/toolbox.exe
 {{< /tab >}}
 
 {{< tab header="windows/arm64" lang="bash" >}}
-curl -O https://storage.googleapis.com/mcp-toolbox-for-databases/v1.19.0/windows/arm64/toolbox.exe
+curl -O https://storage.googleapis.com/mcp-toolbox-for-databases/v1.21.0/windows/arm64/toolbox.exe
 {{< /tab >}}
 {{< /tabpane >}}
     <!-- {x-release-please-end} -->
@@ -13739,23 +13796,23 @@ expose your developer assistant tools to a MySQL instance:
    <!-- {x-release-please-start-version} -->
    {{< tabpane persist=header >}}
 {{< tab header="linux/amd64" lang="bash" >}}
-curl -O https://storage.googleapis.com/mcp-toolbox-for-databases/v1.19.0/linux/amd64/toolbox
+curl -O https://storage.googleapis.com/mcp-toolbox-for-databases/v1.21.0/linux/amd64/toolbox
 {{< /tab >}}
 
 {{< tab header="darwin/arm64" lang="bash" >}}
-curl -O https://storage.googleapis.com/mcp-toolbox-for-databases/v1.19.0/darwin/arm64/toolbox
+curl -O https://storage.googleapis.com/mcp-toolbox-for-databases/v1.21.0/darwin/arm64/toolbox
 {{< /tab >}}
 
 {{< tab header="darwin/amd64" lang="bash" >}}
-curl -O https://storage.googleapis.com/mcp-toolbox-for-databases/v1.19.0/darwin/amd64/toolbox
+curl -O https://storage.googleapis.com/mcp-toolbox-for-databases/v1.21.0/darwin/amd64/toolbox
 {{< /tab >}}
 
 {{< tab header="windows/amd64" lang="bash" >}}
-curl -O https://storage.googleapis.com/mcp-toolbox-for-databases/v1.19.0/windows/amd64/toolbox.exe
+curl -O https://storage.googleapis.com/mcp-toolbox-for-databases/v1.21.0/windows/amd64/toolbox.exe
 {{< /tab >}}
 
 {{< tab header="windows/arm64" lang="bash" >}}
-curl -O https://storage.googleapis.com/mcp-toolbox-for-databases/v1.19.0/windows/arm64/toolbox.exe
+curl -O https://storage.googleapis.com/mcp-toolbox-for-databases/v1.21.0/windows/arm64/toolbox.exe
 {{< /tab >}}
 {{< /tabpane >}}
     <!-- {x-release-please-end} -->
@@ -14069,23 +14126,23 @@ expose your developer assistant tools to a Neo4j instance:
    <!-- {x-release-please-start-version} -->
    {{< tabpane persist=header >}}
 {{< tab header="linux/amd64" lang="bash" >}}
-curl -O https://storage.googleapis.com/mcp-toolbox-for-databases/v1.19.0/linux/amd64/toolbox
+curl -O https://storage.googleapis.com/mcp-toolbox-for-databases/v1.21.0/linux/amd64/toolbox
 {{< /tab >}}
 
 {{< tab header="darwin/arm64" lang="bash" >}}
-curl -O https://storage.googleapis.com/mcp-toolbox-for-databases/v1.19.0/darwin/arm64/toolbox
+curl -O https://storage.googleapis.com/mcp-toolbox-for-databases/v1.21.0/darwin/arm64/toolbox
 {{< /tab >}}
 
 {{< tab header="darwin/amd64" lang="bash" >}}
-curl -O https://storage.googleapis.com/mcp-toolbox-for-databases/v1.19.0/darwin/amd64/toolbox
+curl -O https://storage.googleapis.com/mcp-toolbox-for-databases/v1.21.0/darwin/amd64/toolbox
 {{< /tab >}}
 
 {{< tab header="windows/amd64" lang="bash" >}}
-curl -O https://storage.googleapis.com/mcp-toolbox-for-databases/v1.19.0/windows/amd64/toolbox.exe
+curl -O https://storage.googleapis.com/mcp-toolbox-for-databases/v1.21.0/windows/amd64/toolbox.exe
 {{< /tab >}}
 
 {{< tab header="windows/arm64" lang="bash" >}}
-curl -O https://storage.googleapis.com/mcp-toolbox-for-databases/v1.19.0/windows/arm64/toolbox.exe
+curl -O https://storage.googleapis.com/mcp-toolbox-for-databases/v1.21.0/windows/arm64/toolbox.exe
 {{< /tab >}}
 {{< /tabpane >}}
     <!-- {x-release-please-end} -->
@@ -14396,23 +14453,23 @@ to expose your developer assistant tools to an Oracle instance:
    <!-- {x-release-please-start-version} -->
    {{< tabpane persist=header >}}
 {{< tab header="linux/amd64" lang="bash" >}}
-curl -O https://storage.googleapis.com/mcp-toolbox-for-databases/v1.19.0/linux/amd64/toolbox
+curl -O https://storage.googleapis.com/mcp-toolbox-for-databases/v1.21.0/linux/amd64/toolbox
 {{< /tab >}}
 
 {{< tab header="darwin/arm64" lang="bash" >}}
-curl -O https://storage.googleapis.com/mcp-toolbox-for-databases/v1.19.0/darwin/arm64/toolbox
+curl -O https://storage.googleapis.com/mcp-toolbox-for-databases/v1.21.0/darwin/arm64/toolbox
 {{< /tab >}}
 
 {{< tab header="darwin/amd64" lang="bash" >}}
-curl -O https://storage.googleapis.com/mcp-toolbox-for-databases/v1.19.0/darwin/amd64/toolbox
+curl -O https://storage.googleapis.com/mcp-toolbox-for-databases/v1.21.0/darwin/amd64/toolbox
 {{< /tab >}}
 
 {{< tab header="windows/amd64" lang="bash" >}}
-curl -O https://storage.googleapis.com/mcp-toolbox-for-databases/v1.19.0/windows/amd64/toolbox.exe
+curl -O https://storage.googleapis.com/mcp-toolbox-for-databases/v1.21.0/windows/amd64/toolbox.exe
 {{< /tab >}}
 
 {{< tab header="windows/arm64" lang="bash" >}}
-curl -O https://storage.googleapis.com/mcp-toolbox-for-databases/v1.19.0/windows/arm64/toolbox.exe
+curl -O https://storage.googleapis.com/mcp-toolbox-for-databases/v1.21.0/windows/arm64/toolbox.exe
 {{< /tab >}}
 {{< /tabpane >}}
     <!-- {x-release-please-end} -->
@@ -14745,23 +14802,23 @@ Omni](https://cloud.google.com/alloydb/omni/docs/overview).
    <!-- {x-release-please-start-version} -->
    {{< tabpane persist=header >}}
 {{< tab header="linux/amd64" lang="bash" >}}
-curl -O https://storage.googleapis.com/mcp-toolbox-for-databases/v1.19.0/linux/amd64/toolbox
+curl -O https://storage.googleapis.com/mcp-toolbox-for-databases/v1.21.0/linux/amd64/toolbox
 {{< /tab >}}
 
 {{< tab header="darwin/arm64" lang="bash" >}}
-curl -O https://storage.googleapis.com/mcp-toolbox-for-databases/v1.19.0/darwin/arm64/toolbox
+curl -O https://storage.googleapis.com/mcp-toolbox-for-databases/v1.21.0/darwin/arm64/toolbox
 {{< /tab >}}
 
 {{< tab header="darwin/amd64" lang="bash" >}}
-curl -O https://storage.googleapis.com/mcp-toolbox-for-databases/v1.19.0/darwin/amd64/toolbox
+curl -O https://storage.googleapis.com/mcp-toolbox-for-databases/v1.21.0/darwin/amd64/toolbox
 {{< /tab >}}
 
 {{< tab header="windows/amd64" lang="bash" >}}
-curl -O https://storage.googleapis.com/mcp-toolbox-for-databases/v1.19.0/windows/amd64/toolbox.exe
+curl -O https://storage.googleapis.com/mcp-toolbox-for-databases/v1.21.0/windows/amd64/toolbox.exe
 {{< /tab >}}
 
 {{< tab header="windows/arm64" lang="bash" >}}
-curl -O https://storage.googleapis.com/mcp-toolbox-for-databases/v1.19.0/windows/arm64/toolbox.exe
+curl -O https://storage.googleapis.com/mcp-toolbox-for-databases/v1.21.0/windows/arm64/toolbox.exe
 {{< /tab >}}
 {{< /tabpane >}}
     <!-- {x-release-please-end} -->
@@ -15102,23 +15159,23 @@ instance:
    <!-- {x-release-please-start-version} -->
    {{< tabpane persist=header >}}
 {{< tab header="linux/amd64" lang="bash" >}}
-curl -O https://storage.googleapis.com/mcp-toolbox-for-databases/v1.19.0/linux/amd64/toolbox
+curl -O https://storage.googleapis.com/mcp-toolbox-for-databases/v1.21.0/linux/amd64/toolbox
 {{< /tab >}}
 
 {{< tab header="darwin/arm64" lang="bash" >}}
-curl -O https://storage.googleapis.com/mcp-toolbox-for-databases/v1.19.0/darwin/arm64/toolbox
+curl -O https://storage.googleapis.com/mcp-toolbox-for-databases/v1.21.0/darwin/arm64/toolbox
 {{< /tab >}}
 
 {{< tab header="darwin/amd64" lang="bash" >}}
-curl -O https://storage.googleapis.com/mcp-toolbox-for-databases/v1.19.0/darwin/amd64/toolbox
+curl -O https://storage.googleapis.com/mcp-toolbox-for-databases/v1.21.0/darwin/amd64/toolbox
 {{< /tab >}}
 
 {{< tab header="windows/amd64" lang="bash" >}}
-curl -O https://storage.googleapis.com/mcp-toolbox-for-databases/v1.19.0/windows/amd64/toolbox.exe
+curl -O https://storage.googleapis.com/mcp-toolbox-for-databases/v1.21.0/windows/amd64/toolbox.exe
 {{< /tab >}}
 
 {{< tab header="windows/arm64" lang="bash" >}}
-curl -O https://storage.googleapis.com/mcp-toolbox-for-databases/v1.19.0/windows/arm64/toolbox.exe
+curl -O https://storage.googleapis.com/mcp-toolbox-for-databases/v1.21.0/windows/arm64/toolbox.exe
 {{< /tab >}}
 {{< /tabpane >}}
     <!-- {x-release-please-end} -->
@@ -15433,23 +15490,23 @@ to expose your developer assistant tools to a SQLite instance:
    <!-- {x-release-please-start-version} -->
    {{< tabpane persist=header >}}
 {{< tab header="linux/amd64" lang="bash" >}}
-curl -O https://storage.googleapis.com/mcp-toolbox-for-databases/v1.19.0/linux/amd64/toolbox
+curl -O https://storage.googleapis.com/mcp-toolbox-for-databases/v1.21.0/linux/amd64/toolbox
 {{< /tab >}}
 
 {{< tab header="darwin/arm64" lang="bash" >}}
-curl -O https://storage.googleapis.com/mcp-toolbox-for-databases/v1.19.0/darwin/arm64/toolbox
+curl -O https://storage.googleapis.com/mcp-toolbox-for-databases/v1.21.0/darwin/arm64/toolbox
 {{< /tab >}}
 
 {{< tab header="darwin/amd64" lang="bash" >}}
-curl -O https://storage.googleapis.com/mcp-toolbox-for-databases/v1.19.0/darwin/amd64/toolbox
+curl -O https://storage.googleapis.com/mcp-toolbox-for-databases/v1.21.0/darwin/amd64/toolbox
 {{< /tab >}}
 
 {{< tab header="windows/amd64" lang="bash" >}}
-curl -O https://storage.googleapis.com/mcp-toolbox-for-databases/v1.19.0/windows/amd64/toolbox.exe
+curl -O https://storage.googleapis.com/mcp-toolbox-for-databases/v1.21.0/windows/amd64/toolbox.exe
 {{< /tab >}}
 
 {{< tab header="windows/arm64" lang="bash" >}}
-curl -O https://storage.googleapis.com/mcp-toolbox-for-databases/v1.19.0/windows/arm64/toolbox.exe
+curl -O https://storage.googleapis.com/mcp-toolbox-for-databases/v1.21.0/windows/arm64/toolbox.exe
 {{< /tab >}}
 {{< /tabpane >}}
     <!-- {x-release-please-end} -->
@@ -19735,6 +19792,8 @@ description: |
 | description |  string  |     true     | Description of the tool that is passed to the LLM.                                             |
 | readOnly    | boolean  |    false     | If true, the statement is routed to a read-only endpoint, and ArcadeDB blocks write statements. |
 
+`dry_run` requests are always sent to the read-only endpoint, regardless of `readOnly`.
+
 
 
 
@@ -19894,8 +19953,8 @@ useClientOAuth: true
 | project                   |  string  |     true     | Id of the Google Cloud project to use for billing and as the default project for BigQuery resources.                                                                                                                                                                                                                                                                                                                                                                                                                |
 | location                  |  string  |    false     | Specifies the location (e.g., 'us', 'asia-northeast1') in which to run the query job. This location must match the location of any tables referenced in the query. Defaults to the table's location or 'US' if the location cannot be determined. [Learn More](https://cloud.google.com/bigquery/docs/locations)                                                                                                                                                                                                    |
 | readOnly                  | boolean  |    false     | Controls whether the source operates in read-only mode across Toolbox. Setting `readOnly: true` marks the source as read-only, coordinating with MCP read-only annotations and tool suppression, and defaults `writeMode` to `blocked` (or allows `protected`). If `writeMode` is also provided, it must be consistent with `readOnly` (`readOnly: true` with `blocked` or `protected`, `readOnly: false` with `allowed`), otherwise a startup configuration error is returned. |
-| writeMode                 |  string  |    false     | Controls the write behavior for tools. `allowed` (default): All queries are permitted. `blocked`: Enforces strict read-only mode, coordinating with MCP read-only annotations and tool suppression (suppresses write-capable tools during registration, while dynamic tools like `bigquery-execute-sql` dynamically report `readOnlyHint: true`), and allows only `SELECT` statements for execution. `protected`: Enables session-based execution where all tools associated with this source instance share the same [BigQuery session](https://cloud.google.com/bigquery/docs/sessions-intro). This allows for stateful operations using temporary tables (e.g., `CREATE TEMP TABLE`), while protecting permanent datasets from modification (also classified as read-only at the Toolbox layer). For `bigquery-execute-sql` and `bigquery-sql`, `SELECT` statements can be used on all tables, but write operations are restricted to the session's temporary dataset. For `bigquery-forecast` and `bigquery-analyze-contribution`, the `writeMode` restrictions do not apply, but they will operate within the shared session. **Note:** The `protected` mode cannot be used with `useClientOAuth: true`. It is also not recommended for multi-user server environments, as all users would share the same session. A session is terminated automatically after 24 hours of inactivity or after 7 days, whichever comes first. A new session is created on the next request, and any temporary data from the previous session will be lost. |
-| allowedDatasets           | []string |    false     | An optional list of dataset IDs that tools using this source are allowed to access. If provided, any tool operation attempting to access a dataset not in this list will be rejected. To enforce this, two types of operations are also disallowed: 1) Dataset-level operations (e.g., `CREATE SCHEMA`), and 2) operations where table access cannot be statically analyzed (e.g., `EXECUTE IMMEDIATE`, `CREATE PROCEDURE`). If a single dataset is provided, it will be treated as the default for prebuilt tools. |
+| writeMode                 |  string  |    false     | Controls the write behavior for tools. `allowed` (default): All queries are permitted. `blocked`: Enforces strict read-only mode, coordinating with MCP read-only annotations and tool suppression (suppresses write-capable tools during registration, while dynamic tools like `bigquery-execute-sql` dynamically report `readOnlyHint: true`), and allows only `SELECT` statements for execution. `protected`: Enables session-based execution where all tools associated with this source instance share the same [BigQuery session](https://cloud.google.com/bigquery/docs/sessions-intro). This allows for stateful operations using temporary tables (e.g., `CREATE TEMP TABLE`), while protecting permanent datasets from modification (also classified as read-only at the Toolbox layer). For `bigquery-execute-sql` and `bigquery-sql`, `SELECT` statements can be used on all tables, but write operations are restricted to the session's temporary dataset. For `bigquery-forecast` and `bigquery-analyze-contribution`, the `writeMode` restrictions do not apply, but they will operate within the shared session. **Note:** The `protected` mode cannot be used with `useClientOAuth: true`. It is also not recommended for multi-user server environments, as all users would share the same session (see [Session Sharing in Protected Mode](#session-sharing-in-protected-mode)). A session is terminated automatically after 24 hours of inactivity or after 7 days, whichever comes first. A new session is created on the next request, and any temporary data from the previous session will be lost. |
+| allowedDatasets           | []string |    false     | An optional list of dataset IDs that tools using this source are allowed to access. If provided, any tool operation attempting to access a dataset not in this list will be rejected. To enforce this, the following operations are also disallowed: 1) dataset-level operations (e.g., `CREATE SCHEMA`), 2) project- and organization-level operations (e.g., `ALTER PROJECT`, `CREATE CONNECTION`), 3) multi-statement scripts (`SCRIPT`) and `ASSERT`, and 4) operations where table access cannot be statically analyzed (e.g., `EXECUTE IMMEDIATE`, `CREATE PROCEDURE`). If a single dataset is provided, it will be treated as the default for prebuilt tools. **Note:** `allowedDatasets` is an application-level guardrail; always enforce dataset access control via BigQuery IAM permissions on the configured service account or client OAuth credentials. |
 | useClientOAuth            |  string  |    false     | If set to `'true'`, forwards the client's OAuth access token from the default `Authorization` header. If set to a custom header name (e.g., `X-My-Auth`), that header will be used instead. An empty string or `'false'` disables this feature. Defaults to `""` (disabled). |
 | scopes                    | []string |    false     | A list of OAuth 2.0 scopes to use for the credentials. If not provided, default scopes are used.                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | impersonateServiceAccount |  string  |    false     | Service account email to impersonate when making BigQuery and Dataplex API calls. The authenticated principal must have the `roles/iam.serviceAccountTokenCreator` role on the target service account. [Learn More](https://cloud.google.com/iam/docs/service-account-impersonation)                                                                                                                                                                                                                                |
@@ -19906,6 +19965,18 @@ useClientOAuth: true
 
 ## Advanced Usage
 
+### Session Sharing in Protected Mode
+
+{{< notice warning >}}
+With `writeMode: protected`, every tool call that uses the source runs in the
+same BigQuery session, regardless of which user or MCP client made the call.
+Temporary tables, session variables, and other session state are visible to
+every caller of the source, and any caller can overwrite or drop another
+caller's temporary tables. Do not use `protected` mode for a source that is
+shared by multiple users. For multi-user deployments, use `writeMode: blocked`,
+or run a separate Toolbox instance for each user.
+{{< /notice >}}
+
 ### SQL Commenter: Job Labels
 
 BigQuery does not retain SQL-text comments in its logs, so instead of
@@ -19914,9 +19985,8 @@ attaches the same attributes as native
 [job labels](https://cloud.google.com/bigquery/docs/adding-labels#job-label)
 on every query job executed through the source's SQL execution path — the
 `bigquery-execute-sql`, `bigquery-sql`, `bigquery-forecast`, and
-`bigquery-analyze-contribution` tools. (The internal model-creation
-statement of `bigquery-analyze-contribution` runs outside that path and
-carries only the `mcp-toolbox-tool` label.) Labels appear in
+`bigquery-analyze-contribution` tools, including the internal
+model-creation statement of `bigquery-analyze-contribution`. Labels appear in
 `INFORMATION_SCHEMA.JOBS`, the Jobs API, audit logs, and billing exports —
 no query text parsing is needed to recover them.
 
@@ -20179,18 +20249,27 @@ layer of security by controlling which datasets can be accessed:
   references any table outside `allowedDatasets`.
 
   **Authorized views are supported.** If the dry run reports that the query
-  reads a table outside `allowedDatasets`, but that table is not named anywhere
-  in the SQL text, the access is treated as an
-  [authorized view](https://cloud.google.com/bigquery/docs/authorized-views)
-  and permitted. This lets you expose a curated view in an allowed dataset that
-  reads from restricted source data. Note that all table names in the query
-  must be fully qualified (`dataset.table` or `project.dataset.table`) to be
-  eligible for authorized view exemptions, as unqualified table names resolved
-  via default datasets cannot be statically verified against `allowedDatasets`.
+  reads a table outside `allowedDatasets`, and that table is not named anywhere
+  in the SQL text, Toolbox verifies via dry run that the restricted table is
+  actually referenced by an allowed view in the query before permitting it as an
+  [authorized view](https://cloud.google.com/bigquery/docs/authorized-views).
+  This lets you expose a curated view in an allowed dataset that reads from
+  restricted source data. Note that all table names in the query must be fully
+  qualified (`dataset.table` or `project.dataset.table`) when `allowedDatasets`
+  is configured; unqualified table references are rejected because they cannot
+  be statically verified against `allowedDatasets`. Always configure BigQuery
+  IAM permissions on the service account or OAuth credentials as the primary
+  dataset security boundary.
 
   To keep the analysis sound, the following operations remain disallowed:
 
-  - **Dataset-level operations** (e.g., `CREATE SCHEMA`, `ALTER SCHEMA`).
+  - **Dataset-level operations** (e.g., `CREATE SCHEMA`, `ALTER SCHEMA`,
+    `DROP SCHEMA`, `UNDROP SCHEMA`).
+  - **Project- and organization-level operations** (e.g., `GRANT`/`REVOKE` on a
+    project, `ALTER PROJECT`, `ALTER ORGANIZATION`, connection/data
+    policy/capacity/reservation/assignment DDL).
+  - **Multi-statement scripts** (`SCRIPT`) and `ASSERT` statements, as their
+    accessed tables cannot be reliably verified by a dry run.
   - **Unanalyzable operations** where the accessed tables cannot be determined
     statically (e.g., `EXECUTE IMMEDIATE`, `CREATE PROCEDURE`,
     `CREATE FUNCTION`, `CREATE TABLE FUNCTION`, `CALL`).
@@ -20444,19 +20523,23 @@ description: Use this tool to get table metadata.
 
 A `bigquery-list-dataset-ids` tool returns all dataset IDs from the source.
 
-`bigquery-list-dataset-ids` accepts the following parameter:
+`bigquery-list-dataset-ids` accepts the following parameters:
 
 - **`project`** (optional): Defines the Google Cloud project ID. If not provided,
   the tool defaults to the project from the source configuration.
+- **`limit`** (optional): Maximum number of dataset IDs to return. Defaults to `0`
+  (returns all dataset IDs).
+- **`prefix`** (optional): Only return dataset IDs that start with this prefix
+  (case-sensitive). Defaults to `""` (returns all dataset IDs).
 
-The tool's behavior regarding this parameter is influenced by the
+The tool's behavior regarding the `project` parameter is influenced by the
 `allowedDatasets` restriction on the `bigquery` source:
 
 - **Without `allowedDatasets` restriction:** The tool can list datasets from any
   project specified by the `project` parameter.
 - **With `allowedDatasets` restriction:** The tool directly returns the
-  pre-configured list of dataset IDs from the source, and the `project`
-  parameter is ignored.
+  pre-configured list of dataset IDs from the source (filtered by `prefix` and
+  bounded by `limit` if provided), and the `project` parameter is ignored.
 
 ## Compatible Sources
 
@@ -20500,7 +20583,11 @@ A `bigquery-list-table-ids` tool returns table IDs in a given BigQuery dataset.
 
 - **`dataset`** (required): Specifies the dataset from which to list table IDs.
 - **`project`** (optional): Defines the Google Cloud project ID. If not provided,
-the tool defaults to the project from the source configuration.
+  the tool defaults to the project from the source configuration.
+- **`limit`** (optional): Maximum number of table IDs to return. Defaults to `0`
+  (returns all table IDs).
+- **`prefix`** (optional): Only return table IDs that start with this prefix
+  (case-sensitive). Defaults to `""` (returns all table IDs).
 
 The tool's behavior regarding these parameters is influenced by the
 `allowedDatasets` restriction on the `bigquery` source:
@@ -20560,6 +20647,22 @@ following parameters:
 - `types` - The type of the data. Accepted values are: CONNECTION, POLICY,
   DATASET, MODEL, ROUTINE, TABLE, VIEW.
 - `pageSize` - Number of results in the search page. Defaults to `5`.
+
+The tool's results are also constrained by the `allowedDatasets` restriction on
+the `bigquery` source:
+
+- **Without `allowedDatasets` restriction:** The search can return entries from
+  any dataset in the project.
+- **With `allowedDatasets` restriction:** The search query is scoped to the
+  allowed datasets before results are collected, so a page filled by other
+  datasets cannot hide allowed matches. Entries whose dataset is not in the
+  allowed list are also removed from the results before they are returned, and
+  entries that are not scoped to a dataset (such as connections and policies)
+  are excluded. Leaving `projectIds` or `datasetIds` empty searches the allowed
+  scope. Explicitly requesting a project, dataset, or project/dataset pair
+  outside the allowlist returns an access error. The tool's parameter
+  descriptions list the allowed projects and datasets and the dataset-scoped
+  types (`DATASET`, `MODEL`, `ROUTINE`, `TABLE`, `VIEW`).
 
 ## Compatible Sources
 
@@ -39506,6 +39609,7 @@ The `looker-create-agent` tool allows LLMs to create a Looker Agent using the Lo
   "name": "looker-create-agent",
   "parameters": {
     "name": "My Agent",
+    "description": "Answers questions about my explore.",
     "instructions": "You are a helpful assistant.",
     "sources": [{"model": "my_model", "explore": "my_explore"}],
     "code_interpreter": true
@@ -39526,10 +39630,10 @@ type: looker-create-agent
 source: my-looker-instance
 description: |
   Create a new Looker agent.
-  - `name` (string): The name of the agent.
-  - `description` (string): The description of the agent.
-  - `instructions` (string): The instructions (system prompt) for the agent.
-  - `sources` (array): Optional. A list of JSON-encoded data sources for the agent (e.g., `[{"model": "my_model", "explore": "my_explore"}]`).
+  - `name` (string): Required. The name of the agent.
+  - `description` (string): Required. The description of the agent.
+  - `sources` (array): Required. A list of data source objects for the agent (e.g., `[{"model": "my_model", "explore": "my_explore"}]`).
+  - `instructions` (string): Optional. The instructions (system prompt) for the agent.
   - `code_interpreter` (boolean): Optional. Enables Code Interpreter for this Agent.
 ```
 
@@ -39774,6 +39878,60 @@ description: |
 | **field**   | **type** | **required** | **description**                                    |
 |-------------|:--------:|:------------:|----------------------------------------------------|
 | type        |  string  |     true     | Must be "looker-create-project-file".              |
+| source      |  string  |     true     | Name of the source Looker instance.                |
+| description |  string  |     true     | Description of the tool that is passed to the LLM. |
+
+
+
+
+========================================================================
+## looker-create-view-from-table
+========================================================================
+**Hierarchy:** MCP Toolbox for Databases > Integrations > Looker > Tools > looker-create-view-from-table
+**URL:** https://mcp-toolbox.dev/dev/integrations/looker/tools/looker-create-view-from-table/
+**Description:** A "looker-create-view-from-table" tool generates boilerplate LookML views directly from the database schema.
+
+
+
+## About
+
+A `looker-create-view-from-table` tool triggers the automatic generation of LookML view files based on database tables.
+
+`looker-create-view-from-table` accepts `project_id`, `connection`, and `tables` parameters, along with optional `database` and `folder_name` parameters. Each entry in `tables` requires `table_name` and accepts optional `schema`, `primary_key`, `base_view`, and `columns` fields.
+
+## Compatible Sources
+
+{{< compatible-sources >}}
+
+## Example
+
+```yaml
+kind: tool
+name: create_view_from_table
+type: looker-create-view-from-table
+source: looker-source
+description: |
+  This tool generates boilerplate LookML views directly from the database schema.
+  It does not create model or explore files, only view files in the specified folder.
+
+  Prerequisite: The Looker session must be in Development Mode. Use `dev_mode: true` first.
+
+  Parameters:
+  - project_id (required): The unique ID of the LookML project.
+  - connection (required): The database connection name.
+  - database (optional): The BigQuery project or database where the target table resides. May be required even when using the connection's default database.
+  - tables (required): A list of objects to generate views for. Each object requires `table_name` (note: table names are case-sensitive) and accepts optional `schema`, `primary_key`, `base_view`, and `columns` (array of objects with `column_name`).
+  - folder_name (optional): The folder to place the view files in (defaults to 'views').
+
+  Output:
+  A confirmation message upon successful view generation, or an error message if the operation fails.
+```
+
+## Reference
+
+| **field**   | **type** | **required** | **description**                                    |
+|-------------|:--------:|:------------:|----------------------------------------------------|
+| type        |  string  |     true     | Must be "looker-create-view-from-table".           |
 | source      |  string  |     true     | Name of the source Looker instance.                |
 | description |  string  |     true     | Description of the tool that is passed to the LLM. |
 
@@ -40492,8 +40650,8 @@ description: |
   filtering, or segmenting query results.
 
   Parameters:
-  - model_name (required): The name of the LookML model, obtained from `get_models`.
-  - explore_name (required): The name of the explore within the model, obtained from `get_explores`.
+  - model (required): The name of the LookML model, obtained from `get_models`.
+  - explore (required): The name of the explore within the model, obtained from `get_explores`.
 
   Output Details:
   - If a dimension includes a `suggestions` field, its contents are valid values
@@ -40557,7 +40715,8 @@ parameter. Both keys are omitted when the field does not define them.
 
 A `looker-get-explore` tool returns detailed metadata for a single explore,
 including query constraints such as `always_filter` and
-`conditionally_filter`, as well as `tags` and whether the explore is `hidden`.
+`conditionally_filter`, as well as `tags`, whether the explore is `hidden`, and
+`certification_metadata` (when certified or revoked).
 
 Use `looker-get-explores` to cheaply list all explores in a model, then use
 `looker-get-explore` to fetch the full metadata for the specific explore you
@@ -40590,7 +40749,9 @@ type: looker-get-explore
 source: looker-source
 description: |
   This tool retrieves detailed metadata about a specific Looker explore, including its
-  constraints and rules (e.g., `always_filter`, `conditionally_filter`, `tags`).
+  constraints and rules (e.g., `always_filter`, `conditionally_filter`, `tags`) and
+  `certification_metadata` (when certified or revoked). Prefer `certified` explores
+  over uncertified or `revoked` ones when selecting an explore to query.
 
   CRITICAL: You MUST use this tool to inspect the explore's metadata BEFORE generating
   or running a query. If an explore has mandatory filters defined (like `always_filter`
@@ -40625,7 +40786,13 @@ omitted when the explore does not define them.
             "name": "view_name.field_name",
             "value": "filter value"
         }
-    ]
+    ],
+    "certification_metadata": {
+        "certification_status": "certified",
+        "user_name": "Alex Smith",
+        "notes": "Approved by Analytics Engineering",
+        "updated_at": "2026-09-15T10:00:00Z"
+    }
 }
 ```
 
@@ -40687,7 +40854,7 @@ description: |
   The output provides details like the explore's `name` and `label`.
 
   Parameters:
-  - model_name (required): The name of the LookML model, obtained from `get_models`.
+  - model (required): The name of the LookML model, obtained from `get_models`.
 ```
 
 ## Reference
@@ -40812,8 +40979,8 @@ description: |
   This tool *only* returns fields explicitly defined as `filter:` in LookML.
 
   Parameters:
-  - model_name (required): The name of the LookML model, obtained from `get_models`.
-  - explore_name (required): The name of the explore within the model, obtained from `get_explores`.
+  - model (required): The name of the LookML model, obtained from `get_models`.
+  - explore (required): The name of the explore within the model, obtained from `get_explores`.
 ```
 
 The response is a json array with the following elements:
@@ -40954,8 +41121,8 @@ description: |
   that are used for calculations and quantitative analysis in your queries.
 
   Parameters:
-  - model_name (required): The name of the LookML model, obtained from `get_models`.
-  - explore_name (required): The name of the explore within the model, obtained from `get_explores`.
+  - model (required): The name of the LookML model, obtained from `get_models`.
+  - explore (required): The name of the explore within the model, obtained from `get_explores`.
 
   Output Details:
   - If a measure includes a `suggestions` field, its contents are valid values
@@ -41019,11 +41186,20 @@ parameter. Both keys are omitted when the field does not define them.
 
 A `looker-get-models` tool returns all the models in the source.
 
-`looker-get-models` accepts no parameters.
+`looker-get-models` accepts one optional boolean parameter, `show_selfservice_models`,
+which defaults to `false`. When set to `true`, Looker self-service models (such as
+models created from CSV/Excel uploads, Google Sheets, database tables, or Visual
+Modeling) are included in the results.
 
 ## Compatible Sources
 
 {{< compatible-sources >}}
+
+## Parameters
+
+| **parameter**           | **type** | **required** | **default** | **description**                                                                                                                                      |
+|:------------------------|:--------:|:------------:|:-----------:|------------------------------------------------------------------------------------------------------------------------------------------------------|
+| show_selfservice_models | boolean  |    false     |    false    | Whether to include Looker self-service models (such as models created from CSV/Excel uploads, Google Sheets, database tables, or Visual Modeling).   |
 
 ## Example
 
@@ -41038,7 +41214,8 @@ description: |
   The output includes details like the model's `name` and `label`, which are
   essential for subsequent calls to tools like `get_explores` or `query`.
 
-  This tool takes no parameters.
+  Parameters:
+  - show_selfservice_models (optional): A boolean indicating whether to include Looker self-service models (such as models created from CSV/Excel uploads, Google Sheets, database tables, or Visual Modeling). Defaults to `false`.
 ```
 
 ## Reference
@@ -41087,8 +41264,8 @@ description: |
   users to choose dimensions, measures, or other query components at runtime.
 
   Parameters:
-  - model_name (required): The name of the LookML model, obtained from `get_models`.
-  - explore_name (required): The name of the explore within the model, obtained from `get_explores`.
+  - model (required): The name of the LookML model, obtained from `get_models`.
+  - explore (required): The name of the explore within the model, obtained from `get_explores`.
 ```
 
 The response is a json array with the following elements:
@@ -41759,12 +41936,12 @@ description: |
   Required Parameters:
   - title: A unique title for the new Look.
   - description: A brief description of the Look's purpose.
-  - model_name: The name of the LookML model (from `get_models`).
-  - explore_name: The name of the explore (from `get_explores`).
+  - model: The name of the LookML model (from `get_models`).
+  - explore: The name of the explore (from `get_explores`).
   - fields: A list of field names (dimensions, measures, filters, or parameters) to include in the query.
 
   Optional Parameters:
-  - pivots, filters, sorts, limit, query_timezone: These parameters are identical
+  - pivots, filters, sorts, limit, tz: These parameters are identical
     to those described for the `query` tool.
   - vis_config: A JSON object defining the visualization settings for the Look.
     The structure and options are the same as for the `query_url` tool's `vis_config`.
@@ -41938,8 +42115,8 @@ description: |
 
   Parameters:
   All parameters for this tool are identical to those of the `query` tool.
-  This includes `model_name`, `explore_name`, `fields` (required),
-  and optional parameters like `pivots`, `filters`, `filter_expression`, `dynamic_fields`, `sorts`, `limit`, and `query_timezone`.
+  This includes `model`, `explore`, `fields` (required),
+  and optional parameters like `pivots`, `filters`, `filter_expression`, `dynamic_fields`, `sorts`, `limit`, and `tz`.
 
   Output:
   The result of this tool is the raw SQL text.
@@ -42001,8 +42178,8 @@ description: |
   along with the `query_id` and `slug`.
 
   Parameters:
-  All query parameters (e.g., `model_name`, `explore_name`, `fields`, `pivots`,
-  `filters`, `filter_expression`, `dynamic_fields`, `sorts`, `limit`, `query_timezone`) are the same as the `query` tool.
+  All query parameters (e.g., `model`, `explore`, `fields`, `pivots`,
+  `filters`, `filter_expression`, `dynamic_fields`, `sorts`, `limit`, `tz`) are the same as the `query` tool.
 
   Additionally, it accepts an optional `vis_config` parameter:
   - vis_config (optional): A JSON object that controls the default visualization
@@ -42599,7 +42776,7 @@ description: |
   - `name` (string): The name of the agent.
   - `description` (string): The description of the agent.
   - `instructions` (string): The instructions (system prompt) for the agent.
-  - `sources` (array): Optional. A list of JSON-encoded data sources for the agent (e.g., `[{"model": "my_model", "explore": "my_explore"}]`).
+  - `sources` (array): Optional. A list of data source objects for the agent (e.g., `[{"model": "my_model", "explore": "my_explore"}]`).
   - `code_interpreter` (boolean): Optional. Enables Code Interpreter for this Agent.
 ```
 
@@ -43386,7 +43563,7 @@ In this section, we will download Toolbox and run the Toolbox server.
     <!-- {x-release-please-start-version} -->
     ```bash
     export OS="linux/amd64" # one of linux/amd64, darwin/arm64, darwin/amd64, windows/amd64, or windows/arm64
-    curl -O https://storage.googleapis.com/mcp-toolbox-for-databases/v1.19.0/$OS/toolbox
+    curl -O https://storage.googleapis.com/mcp-toolbox-for-databases/v1.21.0/$OS/toolbox
     ```
     <!-- {x-release-please-end} -->
 
@@ -43547,7 +43724,7 @@ In this section, we will download Toolbox and run the Toolbox server.
     <!-- {x-release-please-start-version} -->
     ```bash
     export OS="linux/amd64" # one of linux/amd64, darwin/arm64, darwin/amd64, windows/amd64, or windows/arm64
-    curl -O https://storage.googleapis.com/mcp-toolbox-for-databases/v1.19.0/$OS/toolbox
+    curl -O https://storage.googleapis.com/mcp-toolbox-for-databases/v1.21.0/$OS/toolbox
     ```
     <!-- {x-release-please-end} -->
 
@@ -43670,7 +43847,7 @@ In this section, we will download Toolbox and run the Toolbox server.
     <!-- {x-release-please-start-version} -->
     ```bash
     export OS="linux/amd64" # one of linux/amd64, darwin/arm64, darwin/amd64, windows/amd64, or windows/arm64
-    curl -O https://storage.googleapis.com/mcp-toolbox-for-databases/v1.19.0/$OS/toolbox
+    curl -O https://storage.googleapis.com/mcp-toolbox-for-databases/v1.21.0/$OS/toolbox
     ```
     <!-- {x-release-please-end} -->
 
@@ -43807,6 +43984,41 @@ In this section, we will download Toolbox and run the Toolbox server.
 
 
 ========================================================================
+## Looker Agents
+========================================================================
+**Hierarchy:** MCP Toolbox for Databases > Integrations > Looker > Prebuilt Configs > Looker Agents
+**URL:** https://mcp-toolbox.dev/dev/integrations/looker/prebuilt-configs/looker-agents/
+**Description:** Details of the Looker Agents prebuilt configuration.
+
+
+## Looker Agents
+
+*   `--prebuilt` value: `looker-agents`
+*   Can be used standalone (`--prebuilt looker-agents`) or combined with Looker BI and development configs (`--prebuilt looker,looker-agents` or `--prebuilt looker,looker-dev,looker-agents`), sharing a single `looker-source` session.
+*   Uses Looker API 4.0 directly (no Google Cloud project or Gemini Data Analytics IAM roles required).
+*   **Environment Variables:**
+    *   `LOOKER_BASE_URL`: The URL of your Looker instance.
+    *   `LOOKER_CLIENT_ID`: The client ID for the Looker API.
+    *   `LOOKER_CLIENT_SECRET`: The client secret for the Looker API.
+    *   `LOOKER_VERIFY_SSL`: Whether to verify SSL certificates.
+    *   `LOOKER_USE_CLIENT_OAUTH`: Whether to use OAuth for authentication.
+    *   `LOOKER_SHOW_HIDDEN_MODELS`: Whether to show hidden models.
+    *   `LOOKER_SHOW_HIDDEN_EXPLORES`: Whether to show hidden explores.
+    *   `LOOKER_SHOW_HIDDEN_FIELDS`: Whether to show hidden fields.
+*   **Permissions:**
+    *   Conversational Analytics must be enabled on the Looker instance.
+    *   A Looker account with agent permissions (such as `save_agents` or `admin_agents`) and access to the models underlying the agent's Explores is required.
+*   **Tools:**
+    *   `list_agents`: Retrieves a list of Looker Conversational Analytics Data Agents.
+    *   `get_agent`: Retrieves detailed configuration for a specific Looker Data Agent by ID.
+    *   `create_agent`: Creates a new Looker Conversational Analytics Data Agent.
+    *   `update_agent`: Updates an existing Looker Conversational Analytics Data Agent.
+    *   `delete_agent`: Deletes an existing Looker Conversational Analytics Data Agent.
+
+
+
+
+========================================================================
 ## Looker Conversational Analytics
 ========================================================================
 **Hierarchy:** MCP Toolbox for Databases > Integrations > Looker > Prebuilt Configs > Looker Conversational Analytics
@@ -43817,6 +44029,7 @@ In this section, we will download Toolbox and run the Toolbox server.
 ## Looker Conversational Analytics
 
 *   `--prebuilt` value: `looker-conversational-analytics`
+*   Uses the Google Cloud Gemini Data Analytics API (`ask_data_insights`) for stateless natural-language queries against Looker Explores. To manage Looker-native Data Agents via Looker API 4.0 without requiring a Google Cloud project, use [`--prebuilt looker-agents`](./looker-agents.md) instead.
 *   **Environment Variables:**
     *   `LOOKER_BASE_URL`: The URL of your Looker instance.
     *   `LOOKER_CLIENT_ID`: The client ID for the Looker API.
@@ -45554,7 +45767,6 @@ This tool takes 3 optional input parameters:
 - `table_schema` (optional): The target database for active locks. If not specified the results will be displayed for all databases. 
 - `table_name` (optional): Name of the table to be checked. Check all tables visible to the current user if not specified.
 - `limit` (optional): Max rows to return, default 10.
-- `connected_schema` (optional): The database user is connected to, the value is set from env variable `CLOUD_SQL_MYSQL_DATABASE` or `MYSQL_DATABASE`.
 
 ## Example
 
@@ -45886,7 +46098,6 @@ The response is a json array with the following fields:
 This tool takes 2 optional input parameters:
 - `table_schema` (optional): The target database for query statistics. If not specified the results will be displayed for all databases. 
 - `limit` (optional): Max rows to return, default 10.
-- `connected_schema` (optional): The database user is connected to, the value is set from env variable `CLOUD_SQL_MYSQL_DATABASE` or `MYSQL_DATABASE`.
 
 ## Example
 
@@ -50933,6 +51144,15 @@ instead of hardcoding your secrets into the configuration file.
 | warehouse |  string  |     false    | The virtual warehouse to use. Defaults to "COMPUTE_WH".                |
 | role      |  string  |     false    | The security role to use. Defaults to "ACCOUNTADMIN".                  |
 
+{{< notice warning >}}
+When `role` is not specified, this source defaults to `ACCOUNTADMIN`, which is
+**not secure by default**. This default is kept to avoid a breaking change for
+existing configurations. If you do not want to use `ACCOUNTADMIN`, explicitly
+set `role` (or the `SNOWFLAKE_ROLE` environment variable) to a least-privilege
+role.
+{{< /notice >}}
+
+
 
 
 ========================================================================
@@ -51308,10 +51528,17 @@ Run the Toolbox server, pointing to the `tools.yaml` file created earlier:
     *   `SNOWFLAKE_DATABASE`: The name of the database to connect to.
     *   `SNOWFLAKE_SCHEMA`: The schema name.
     *   `SNOWFLAKE_WAREHOUSE`: The warehouse name.
-    *   `SNOWFLAKE_ROLE`: The role name.
+    *   `SNOWFLAKE_ROLE`: The role name. Defaults to `ACCOUNTADMIN` if not set.
 *   **Tools:**
     *   `execute_sql`: Use this tool to execute SQL.
     *   `list_tables`: Lists detailed schema information for user-created tables.
+
+{{< notice warning >}}
+If `SNOWFLAKE_ROLE` is not set, Snowflake connections default to `ACCOUNTADMIN`,
+which is **not secure by default**. This default is kept to avoid a breaking
+change for existing configurations. If you do not want to use `ACCOUNTADMIN`,
+explicitly set `SNOWFLAKE_ROLE` to a least-privilege role.
+{{< /notice >}}
 
 
 
@@ -54464,6 +54691,7 @@ Configure the Gemini CLI to talk to your local Toolbox MCP server.
 | Flag (Short) | Flag (Long)                | Description                                                                                                                                                               | Default     |
 |--------------|----------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------|-------------|
 | `-a`         | `--address`                | Address of the interface the server will listen on.                                                                                                                       | `127.0.0.1` |
+|              | `--allowlist-file`         | File path listing the tools to load from `--prebuilt` configurations. Tools that are not listed are not loaded, and groups are narrowed to the listed tools. The file is reloaded on change. Requires `--prebuilt` and cannot be used with `--config`, `--configs`, or `--config-folder`. See [Filtering Tools with an Allowlist](#filtering-tools-with-an-allowlist). |             |
 |              | `--disable-ext`            | Specifies MCP extension URIs disabled on this server.                                                                                                                     |             |
 |              | `--disable-extension-check` | Disable client extension capability checks in older MCP protocol versions.                                                                                                | `false`     |
 |              | `--disable-reload`         | Disables dynamic reloading config.                                                                                                                                        |             |
@@ -54708,20 +54936,60 @@ preventing simultaneous use of the file-based options ensuring only one of
 used at a time.
 {{< /notice >}}
 
+### Filtering Tools with an Allowlist
+
+Use `--allowlist-file` with `--prebuilt` to load only a subset of tools from
+your prebuilt configurations. `--allowlist-file` requires `--prebuilt` and
+cannot be used with `--config`, `--configs`, or `--config-folder`. The file
+lists tool names under a single `tools` field. The default endpoint (`/mcp`) and
+named groups serve only the listed tools. Prompts, resources, and sources are
+loaded as usual.
+
+* A listed name that matches no loaded tool is skipped with a warning.
+* An empty file loads no tools. Named groups are kept even when they end up
+  empty, so their endpoints stay available.
+* With `--prebuilt <source>/<toolset>`, only tools that are in both the toolset
+  and the allowlist are loaded.
+* [`TOOLBOX_DISALLOWED_TOOLS`](#restricting-source-and-tool-types) is checked
+  only against the listed tools.
+* Toolbox fails to start if the file is missing or invalid.
+* The allowlist file is hot-reloaded on change, similar to configuration files.
+  For details on hot reloading (including polling fallback, failure behavior, or
+  how to disable it with `--disable-reload`), see [Hot Reload](#hot-reload).
+* **Kubernetes ConfigMaps and symlink mounts:** Push-based hot reload does not
+  currently detect Kubernetes ConfigMap `..data` swaps or symlink target
+  updates. If the allowlist file is mounted via a ConfigMap or symlink, set
+  `--poll-interval=<seconds>` (or restart Toolbox) so updates—including revoked
+  tools—are reloaded.
+* Example: to serve only the `list_tables` tool from the SQLite prebuilt
+  config, create `allowlist.yaml`:
+  ```yaml
+  tools:
+    - list_tables
+  ```
+  Then start Toolbox with it:
+  ```bash
+  ./toolbox --prebuilt sqlite --allowlist-file allowlist.yaml
+  ```
+
 ### Hot Reload
 
-Toolbox supports two methods for detecting configuration changes: **Push**
-(event-driven) and **Poll** (interval-based). To completely disable all hot
-reloading, use the `--disable-reload` flag.
+Toolbox supports two methods for detecting configuration and allowlist changes:
+**Push** (event-driven) and **Poll** (interval-based). To completely disable all
+hot reloading, use the `--disable-reload` flag.
 
 * **Push (Default):** Toolbox uses a highly efficient push system that listens
   for instant OS-level file events to reload configurations the moment you save.
 * **Poll (Fallback):** Alternatively, you can use the
   `--poll-interval=<seconds>` flag to actively check for updates at a set
   cadence. Unlike the push system, polling "pulls" the file status manually,
-  which is a great fallback for network drives or container volumes where OS
-  events might get dropped. Set the interval to `0` to disable the polling
-  system.
+  which is a great fallback for network drives, container volumes, or Kubernetes
+  ConfigMap and symlink mounts where OS events might get dropped or not fire on
+  symlink swaps. Set the interval to `0` to disable the polling system.
+* **Error Handling:** If hot reloading fails (for example, due to a missing,
+  unreadable, or invalid configuration or allowlist file), Toolbox logs a
+  warning and keeps the previous configuration active so the server stays up
+  without interruption.
 
 ### Toolbox UI
 
